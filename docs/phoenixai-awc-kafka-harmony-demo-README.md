@@ -161,24 +161,14 @@ within seconds of the current UTC time (`SELECT NOW();`).
 
 ## 5. Connect Harmony Catalog
 
-Get a token and check the catalog:
+The Iceberg data lives in an S3 bucket in AWS `us-west-2`. Proxinator is the gateway in front of that
+bucket, inside the cluster, so PhoenixAI has to reach storage through it. `aws.s3.endpoint` sets that
+address, and both `aws.s3.*` properties are required. Without them the coordinator writes Iceberg
+metadata straight to AWS S3 instead of through Proxinator, and the `INSERT` in section 6 fails with a
+region error.
 
-```bash
-TOKEN=$(curl -s --cacert new-bundle.crt -u "$CLIENT_ID:$CLIENT_SECRET" \
-  -d grant_type=client_credentials "$TOKEN_URL" | jq -r .access_token)
-
-curl -s -H "Authorization: Bearer $TOKEN" "$HARMONY/api/management/v1/catalogs"
-curl -s -H "Authorization: Bearer $TOKEN" "$HARMONY/api/catalog/v1/config?warehouse=$HARMONY_CATALOG"
-echo "$TOKEN"
-```
-
-The catalogs call lists `harmonycatalog`, and the config call returns `"prefix": "harmonycatalog"`.
-Paste the printed token in place of `<jwt>`.
-
-`aws.s3.endpoint` is the storage proxy address: use the `endpointInternal` value in the catalog's
-`storageConfigInfo` from the catalogs call. Both `aws.s3.*` properties are required. Without them the
-coordinator writes Iceberg metadata straight to AWS S3 instead of the proxy, and the `INSERT` in
-section 6 fails with a region error.
+Replace `<client-id>` and `<client-secret>`. PhoenixAI exchanges them at `server-uri` and refreshes the
+token itself.
 
 ```sql
 CREATE EXTERNAL CATALOG harmony
@@ -188,7 +178,8 @@ PROPERTIES (
   "iceberg.catalog.uri" = "https://goes02-harmony-harmony-catalog-api.goes02-harmony.demos.cloudera-labs.com/api/catalog",
   "iceberg.catalog.warehouse" = "harmonycatalog",
   "iceberg.catalog.security" = "oauth2",
-  "iceberg.catalog.oauth2.token" = "<jwt>",
+  "iceberg.catalog.oauth2.credential" = "<client-id>:<client-secret>",
+  "iceberg.catalog.oauth2.server-uri" = "https://console.goes02-aws-awc-proj.demos.cloudera-labs.com/api/v1/auth/access-keys/token",
   "iceberg.catalog.vended-credentials-enabled" = "true",
   "aws.s3.endpoint" = "http://proxinator.abs.svc.cluster.local:9000",
   "aws.s3.enable_path_style_access" = "true"
@@ -197,12 +188,7 @@ PROPERTIES (
 SHOW DATABASES FROM harmony;
 ```
 
-The token is valid for one hour. When Harmony queries return 401, drop and recreate the catalog with a
-new token:
-
-```sql
-DROP CATALOG harmony;
-```
+The catalog stores the client secret. Do not share the output of `SHOW CREATE CATALOG harmony`.
 
 ## 6. Create the history table
 
