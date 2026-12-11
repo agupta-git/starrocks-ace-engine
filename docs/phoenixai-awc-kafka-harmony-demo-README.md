@@ -17,7 +17,7 @@ Values below are for `goes02-aws-awc-proj`. Replace them for your environment.
 - A Kafka cluster in Streams Messaging, with its client bundle (`oauth-ca.crt`, `ca-bundle.crt`).
 - A Harmony catalog (`harmonycatalog`).
 - An Anywhere Cloud access key (client ID and secret) that can use Kafka and Harmony.
-- `kcat` (built with `sasl_oauthbearer`), `curl`, `jq`, `openssl`. On macOS: `brew install kcat jq`.
+- `kcat`, `curl`, `jq`, `openssl`. On macOS: `brew install kcat jq`.
 
 SQL runs in the PhoenixAI SQL editor. Shell commands run in one terminal, in the directory that holds  
 the client bundle. Keep using that terminal so the variables stay set.
@@ -27,6 +27,7 @@ the client bundle. Keep using that terminal so the variables stay set.
 Console - Anywhere Cloud console URL  
 Kafka Broker - Anywhere Cloud console > Streams Messaging > Clusters > your cluster > Client Configurations > external.properties > Copy the bootstrap.servers URL  
 Harmony - Anywhere Cloud console > Harmony Catalog > Open Harmony Catalog API Explorer > Copy the Server URL
+Client ID and Secret - Anywhere Cloud console > Help > API Explorer > AWC Auth > Access Keys > Provision access key credentials
 
 ```bash
 export CONSOLE=https://console.goes02-aws-awc-proj.demos.cloudera-labs.com
@@ -61,16 +62,6 @@ use this file.
 ```bash
 cat oauth-ca.crt ca-bundle.crt > new-bundle.crt
 ```
-
-Optional check:
-
-```bash
-openssl x509 -in oauth-ca.crt -noout -subject -issuer   # expect Let's Encrypt / ISRG
-openssl s_client -connect "${KAFKA_BROKER%:*}" -servername "${KAFKA_BROKER%:*}" \
-  -CAfile new-bundle.crt </dev/null 2>&1 | grep 'Verify return code'   # expect 0 (ok)
-```
-
-If the code is not `0` on macOS, use `cp /etc/ssl/cert.pem new-bundle.crt` instead.
 
 ### Connect
 
@@ -120,6 +111,8 @@ Three JSON messages arrive within a few seconds while the producer runs.
 ## 4. Load Kafka into PhoenixAI
 
 Replace `<client-id>` and `<client-secret>`.
+
+Routine Load is a long-running, asynchronous data ingestion job that continuously streams messages from Kafka into PhoenixAI database tables.
 
 ```sql
 CREATE TABLE IF NOT EXISTS goes02_awc_demo.orders_live (
